@@ -1,0 +1,1345 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scrollbar Composition Study</title>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #f4f4f4;
+      color: #111;
+      font-family: "Helvetica Neue", Arial, sans-serif;
+    }
+
+    #artwork {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      isolation: isolate;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .panel {
+      position: absolute;
+      border: 1px solid #9f9f9f;
+      border-radius: 12px;
+      background: #ffffff;
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.85) inset,
+        0 1px 0 rgba(0, 0, 0, 0.08),
+        0 16px 28px rgba(0, 0, 0, 0.14);
+      overflow: hidden;
+      min-width: 220px;
+      min-height: 170px;
+      user-select: none;
+      z-index: 1;
+    }
+
+
+    .panel__titlebar {
+      height: 30px;
+      background: linear-gradient(180deg, #efefef 0%, #dddddd 100%);
+      border-bottom: 1px solid #bdbdbd;
+      display: flex;
+      align-items: center;
+      padding: 0 10px 0 9px;
+      cursor: move;
+      gap: 7px;
+      touch-action: none;
+    }
+
+    .panel__traffic {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 1px solid #9b9b9b;
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.55) inset,
+        0 0.5px 1px rgba(0, 0, 0, 0.16);
+    }
+
+    .panel__traffic--fullscreen {
+      background: linear-gradient(180deg, #3fe07f 0%, #28c840 100%);
+      border-color: #20a536;
+    }
+
+    .panel__title {
+      margin-left: 4px;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      color: #4b4b4b;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .panel__viewport {
+      width: 100%;
+      height: calc(100% - 30px);
+      background: #fff;
+    }
+
+    .panel--vertical .panel__viewport {
+      overflow-x: hidden;
+      overflow-y: scroll;
+    }
+
+    .panel--horizontal .panel__viewport {
+      overflow-x: scroll;
+      overflow-y: hidden;
+    }
+
+    .panel__resize {
+      position: absolute;
+      touch-action: none;
+      z-index: 3;
+    }
+
+    .panel__resize--n {
+      top: -5px;
+      left: 10px;
+      right: 10px;
+      height: 10px;
+      cursor: ns-resize;
+    }
+
+    .panel__resize--s {
+      bottom: -5px;
+      left: 10px;
+      right: 10px;
+      height: 10px;
+      cursor: ns-resize;
+    }
+
+    .panel__resize--w {
+      left: -5px;
+      top: 10px;
+      bottom: 10px;
+      width: 10px;
+      cursor: ew-resize;
+    }
+
+    .panel__resize--e {
+      right: -5px;
+      top: 10px;
+      bottom: 10px;
+      width: 10px;
+      cursor: ew-resize;
+    }
+
+    .panel__resize--nw {
+      left: -6px;
+      top: -6px;
+      width: 12px;
+      height: 12px;
+      cursor: nwse-resize;
+    }
+
+    .panel__resize--ne {
+      right: -6px;
+      top: -6px;
+      width: 12px;
+      height: 12px;
+      cursor: nesw-resize;
+    }
+
+    .panel__resize--sw {
+      left: -6px;
+      bottom: -6px;
+      width: 12px;
+      height: 12px;
+      cursor: nesw-resize;
+    }
+
+    .panel__resize--se {
+      right: -6px;
+      bottom: -6px;
+      width: 14px;
+      height: 14px;
+      cursor: nwse-resize;
+      background:
+        linear-gradient(135deg, transparent 0 50%, #8e8e8e 50% 58%, transparent 58% 100%);
+      border-bottom-right-radius: 4px;
+    }
+
+    .panel--fullscreen {
+      left: 0 !important;
+      top: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: 0;
+    }
+
+    .panel--fullscreen .panel__resize,
+    .panel--minimized .panel__resize {
+      display: none;
+    }
+
+    .content {
+      display: block;
+    }
+
+    .content--columns {
+      width: 360%;
+      height: 280%;
+      background-image:
+        repeating-linear-gradient(
+          90deg,
+          #d7d7d7 0 22px,
+          #f9f9f9 22px 43px,
+          #cfcfcf 43px 49px
+        );
+    }
+
+    .content--lines {
+      width: 280%;
+      height: 360%;
+      background-image:
+        repeating-linear-gradient(
+          0deg,
+          #dadada 0 18px,
+          #f8f8f8 18px 36px,
+          #c9c9c9 36px 40px
+        );
+    }
+
+    .content--grid {
+      width: 320%;
+      height: 320%;
+      background-image:
+        linear-gradient(#00000014 1px, transparent 1px),
+        linear-gradient(90deg, #00000014 1px, transparent 1px),
+        linear-gradient(0deg, #ffffff 0%, #ececec 100%);
+      background-size: 22px 22px, 22px 22px, auto;
+    }
+
+    .content--blocks {
+      width: 370%;
+      height: 280%;
+      background:
+        linear-gradient(180deg, #efefef 0%, #dcdcdc 100%);
+    }
+
+    .content--blocks::before {
+      content: "";
+      display: block;
+      width: 100%;
+      height: 100%;
+      background-image:
+        linear-gradient(120deg, transparent 0 35%, #00000013 35% 46%, transparent 46% 100%),
+        linear-gradient(-18deg, transparent 0 58%, #00000013 58% 66%, transparent 66% 100%),
+        linear-gradient(90deg, transparent 0 72%, #00000013 72% 76%, transparent 76% 100%);
+    }
+
+    .content--media-list {
+      width: 100%;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: #f7f7f7;
+    }
+
+    .content--media-list img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border: 1px solid #d0d0d0;
+      border-radius: 6px;
+      background: #fff;
+    }
+
+    .content--media-strip {
+      height: 100%;
+      display: flex;
+      flex-direction: row;
+      gap: 10px;
+      padding: 10px;
+      background: #f7f7f7;
+      width: max-content;
+    }
+
+    .content--media-strip img {
+      height: calc(100% - 4px);
+      width: auto;
+      display: block;
+      border: 1px solid #d0d0d0;
+      border-radius: 6px;
+      background: #fff;
+      flex: 0 0 auto;
+    }
+
+    .content--media-strip video {
+      height: calc(100% - 4px);
+      width: auto;
+      display: block;
+      border: 1px solid #d0d0d0;
+      border-radius: 6px;
+      background: #000;
+      flex: 0 0 auto;
+    }
+
+    .content--media-strip-screentime {
+      height: 100%;
+      display: flex;
+      flex-direction: row;
+      gap: 8px;
+      padding: 8px;
+      background: #f7f7f7;
+      width: max-content;
+      align-items: center;
+    }
+
+    .content--media-strip-screentime img {
+      height: calc(100% - 2px);
+      max-height: 100%;
+      width: auto;
+      object-fit: contain;
+      display: block;
+      border: 1px solid #d0d0d0;
+      border-radius: 6px;
+      background: #fff;
+      flex: 0 0 auto;
+    }
+
+    .content--article-embed,
+    .content--article-embed-web {
+      position: relative;
+      width: 100%;
+      height: 240%;
+      min-height: 1200px;
+      background: #000000;
+      overflow: hidden;
+    }
+
+    .article-carousel-track {
+      display: flex;
+      flex-direction: row;
+      width: 100%;
+      height: 100%;
+      transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .article-slide {
+      flex: 0 0 100%;
+      width: 100%;
+      height: 100%;
+    }
+
+    .article-slide iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #111111;
+    }
+
+    .article-counter {
+      position: absolute;
+      right: 12px;
+      bottom: 14px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: #f4f4f4;
+      z-index: 4;
+      user-select: none;
+    }
+
+    .article-swipe-edge {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 28px;
+      z-index: 5;
+      touch-action: pan-y;
+    }
+
+    .article-swipe-edge--left {
+      left: 0;
+      cursor: w-resize;
+    }
+
+    .article-swipe-edge--right {
+      right: 0;
+      cursor: e-resize;
+    }
+
+    .content--article-embed-webtheme {
+      position: relative;
+      background:
+        linear-gradient(
+          180deg,
+          rgba(236, 244, 246, 0.95) 0%,
+          rgba(214, 232, 235, 0.94) 24%,
+          rgba(190, 219, 227, 0.93) 52%,
+          rgba(165, 206, 220, 0.92) 100%
+        );
+      padding: 18px;
+    }
+
+    .content--article-embed-webtheme::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.20) 0 7px,
+          rgba(154, 197, 208, 0.10) 7px 16px,
+          rgba(120, 172, 187, 0.12) 16px 26px
+        );
+      z-index: 2;
+      opacity: 0.72;
+      animation: waterfallFlow 7s linear infinite;
+    }
+
+    .content--article-embed-webtheme::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 18% 86%, rgba(255, 255, 255, 0.35) 0 18%, transparent 40%),
+        radial-gradient(ellipse at 52% 90%, rgba(255, 255, 255, 0.30) 0 19%, transparent 42%),
+        radial-gradient(ellipse at 84% 88%, rgba(255, 255, 255, 0.34) 0 17%, transparent 40%);
+      z-index: 3;
+      opacity: 0.75;
+      animation: zenRipples 9s ease-in-out infinite;
+    }
+
+    .content--article-embed-webtheme .article-slide iframe {
+      border-radius: 8px;
+      border: 2px solid rgba(224, 241, 245, 0.85);
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.35),
+        0 0 26px rgba(109, 177, 196, 0.35);
+    }
+
+    .content--article-embed-webtheme .article-carousel-track {
+      width: calc(100% - 36px);
+      height: calc(100% - 36px);
+      margin: 18px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .panel--web-theme .panel__viewport {
+      background:
+        linear-gradient(180deg, #edf4f2 0%, #d9ebea 45%, #c4e0e4 100%);
+    }
+
+    @keyframes waterfallFlow {
+      from {
+        background-position: 0 0;
+      }
+      to {
+        background-position: 0 140px;
+      }
+    }
+
+    @keyframes zenRipples {
+      0% {
+        transform: translateY(0);
+        opacity: 0.62;
+      }
+      50% {
+        transform: translateY(-8px);
+        opacity: 0.82;
+      }
+      100% {
+        transform: translateY(0);
+        opacity: 0.62;
+      }
+    }
+
+    .content--manifesto {
+      width: 100%;
+      min-height: 220%;
+      padding: 16px 18px 28px;
+      background: linear-gradient(180deg, #ffffff 0%, #f2f2f2 100%);
+      color: #111111;
+      line-height: 1.55;
+      --manifesto-scale: 1;
+    }
+
+    .manifesto__title {
+      margin: 0 0 10px;
+      font-size: clamp(22px, calc(32px * var(--manifesto-scale)), 64px);
+      line-height: 0.95;
+      letter-spacing: 0.01em;
+      font-weight: 800;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      color: #000000;
+      text-transform: uppercase;
+    }
+
+    .manifesto__keywords {
+      margin: 0 0 18px;
+      font-size: clamp(10px, calc(12px * var(--manifesto-scale)), 18px);
+      font-weight: 600;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      color: #222222;
+      text-transform: lowercase;
+    }
+
+    .manifesto__line {
+      margin: 0 0 14px;
+      font-size: clamp(12px, calc(14px * var(--manifesto-scale)), 20px);
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-weight: 400;
+      max-width: 62ch;
+    }
+
+    .manifesto__break {
+      margin: 10px 0 12px;
+      font-size: clamp(20px, calc(28px * var(--manifesto-scale)), 48px);
+      font-weight: 800;
+      color: #000000;
+      letter-spacing: 0.01em;
+      text-transform: lowercase;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    }
+
+    .manifesto__highlight {
+      margin: 16px 0 6px;
+      font-size: clamp(16px, calc(20px * var(--manifesto-scale)), 36px);
+      font-weight: 700;
+      line-height: 1.15;
+      color: #000000;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      max-width: 28ch;
+    }
+
+    .manifesto__ticker {
+      margin: 0 0 12px;
+      font-size: clamp(9px, calc(11px * var(--manifesto-scale)), 14px);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #333333;
+      white-space: nowrap;
+      overflow: hidden;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    }
+
+    .manifesto__ticker span {
+      display: inline-block;
+      padding-left: 100%;
+      animation: manifestoTicker 12s linear infinite;
+    }
+
+    @keyframes manifestoTicker {
+      from {
+        transform: translateX(0);
+      }
+      to {
+        transform: translateX(-100%);
+      }
+    }
+
+    @media (max-width: 768px) {
+      .panel {
+        min-width: 160px;
+        min-height: 140px;
+      }
+
+      .panel__titlebar {
+        height: 34px;
+        padding: 0 8px;
+      }
+
+      .panel__viewport {
+        height: calc(100% - 34px);
+      }
+
+      .content--media-strip-screentime {
+        gap: 6px;
+        padding: 6px;
+      }
+
+      .content--media-strip-screentime img {
+        height: calc(100% - 2px);
+        max-height: 100%;
+        border-radius: 5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main id="artwork" aria-label="Scrollbar composition artwork"></main>
+  <script>
+    const aiFusionArticles = [
+      {
+        title: "Angela Duckworth Transcript",
+        url: "https://singjupost.com/transcript-of-angela-duckworths-commencement-speech-to-2025-penn-gse-graduates/",
+      },
+      {
+        title: "Generative AI and Brand Authenticity",
+        url: "https://www.aprimo.com/blog/use-generative-ai-for-content-creation-without-losing-brand-authenticity",
+      },
+      {
+        title: "How Creators Use AI",
+        url: "https://www.youtube.com/howyoutubeworks/ai/",
+      },
+      {
+        title: "Best AI Content Creation Tools",
+        url: "https://meetsona.ai/blog/best-ai-content-creation-tools/",
+      },
+    ];
+
+    const netArtArticles = [
+      {
+        title: "Scrollbar Composition",
+        url: "http://www.scrollbarcomposition.com/",
+      },
+      {
+        title: "In Memory of New Materials Gone, 2014",
+        url: "https://www.leegte.org/work/inmemoryofnewmaterialsgone/",
+      },
+      {
+        title: "Scrollbar Composition, 2005",
+        url: "https://www.leegte.org/work/scrollbarcomposition/",
+      },
+    ];
+
+    const webPanelArticles = [
+      {
+        title: "Scrollbar Composition",
+        url: "http://www.scrollbarcomposition.com/",
+      },
+      {
+        title: "JODI",
+        url: "https://wwwwwwwww.jodi.org/",
+      },
+      {
+        title: "GeoGoo",
+        url: "https://geogoo.net/",
+      },
+      {
+        title: "404 JODI",
+        url: "https://404.jodi.org/",
+      },
+    ];
+
+    const windowAMediaFiles = [
+      "IMG_1657.PNG",
+      "IMG_1664.PNG",
+      "IMG_2151.PNG",
+      "IMG_2152.PNG",
+      "IMG_2153.PNG",
+      "IMG_2154.PNG",
+      "IMG_2155.PNG",
+      "IMG_2156.PNG",
+      "IMG_2157.PNG",
+      "IMG_2158.PNG",
+      "IMG_2159.PNG",
+      "IMG_2160.PNG",
+      "IMG_2161.PNG",
+      "IMG_2162.PNG",
+      "IMG_2163.PNG",
+      "IMG_2164.PNG",
+      "IMG_2165.PNG",
+      "IMG_2166.PNG",
+      "IMG_2167.PNG",
+      "IMG_2168.PNG",
+      "IMG_2169.PNG",
+    ];
+
+    const zenMediaAssets = [
+      { type: "image", src: "./zen%20media%20copy/IMG_1912.JPG", name: "IMG_1912.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_1915.JPG", name: "IMG_1915.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_1916.JPG", name: "IMG_1916.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2074.JPG", name: "IMG_2074.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2075.JPG", name: "IMG_2075.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2076.JPG", name: "IMG_2076.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2099.JPG", name: "IMG_2099.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2100.JPG", name: "IMG_2100.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2101.JPG", name: "IMG_2101.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2102.JPG", name: "IMG_2102.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2103.JPG", name: "IMG_2103.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2104.JPG", name: "IMG_2104.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2105.JPG", name: "IMG_2105.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2106.JPG", name: "IMG_2106.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2107.JPG", name: "IMG_2107.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2108.JPG", name: "IMG_2108.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2109.JPG", name: "IMG_2109.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2110.JPG", name: "IMG_2110.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2123.JPG", name: "IMG_2123.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2124.JPG", name: "IMG_2124.JPG" },
+      { type: "image", src: "./zen%20media%20copy/IMG_2125.JPG", name: "IMG_2125.JPG" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-14-2026%2000-06-40_1.mov", name: "ScreenRecording_04-14-2026 00-06-40_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-14-2026%2000-08-44_1.mov", name: "ScreenRecording_04-14-2026 00-08-44_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-14-2026%2000-10-25_1.mov", name: "ScreenRecording_04-14-2026 00-10-25_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-14-2026%2000-11-28_1.mov", name: "ScreenRecording_04-14-2026 00-11-28_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-14-2026%2002-01-07_1.mov", name: "ScreenRecording_04-14-2026 02-01-07_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-10-29_1.mov", name: "ScreenRecording_04-15-2026 16-10-29_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-11-57_1.mov", name: "ScreenRecording_04-15-2026 16-11-57_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-13-02_1.mov", name: "ScreenRecording_04-15-2026 16-13-02_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-19-28_1.mov", name: "ScreenRecording_04-15-2026 16-19-28_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-21-38_1.mov", name: "ScreenRecording_04-15-2026 16-21-38_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-24-04_1.mov", name: "ScreenRecording_04-15-2026 16-24-04_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-25-32_1.mov", name: "ScreenRecording_04-15-2026 16-25-32_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-26-35_1.mov", name: "ScreenRecording_04-15-2026 16-26-35_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-28-20_1.mov", name: "ScreenRecording_04-15-2026 16-28-20_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-29-09_1.mov", name: "ScreenRecording_04-15-2026 16-29-09_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-30-08_1.mov", name: "ScreenRecording_04-15-2026 16-30-08_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-30-45_1.mov", name: "ScreenRecording_04-15-2026 16-30-45_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-34-29_1.mov", name: "ScreenRecording_04-15-2026 16-34-29_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-36-16_1.mov", name: "ScreenRecording_04-15-2026 16-36-16_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-40-48_1.mov", name: "ScreenRecording_04-15-2026 16-40-48_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-43-47_1.mov", name: "ScreenRecording_04-15-2026 16-43-47_1.mov" },
+      { type: "video", src: "./zen%20media%20copy/ScreenRecording_04-15-2026%2016-44-24_1.mov", name: "ScreenRecording_04-15-2026 16-44-24_1.mov" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_0312E63D-73CE-49FA-A545-DB3551C4C63A.WEBP", name: "temp_image_0312E63D-73CE-49FA-A545-DB3551C4C63A.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_18856763-45AB-4FE1-95D7-4FD3CC5AE14A.WEBP", name: "temp_image_18856763-45AB-4FE1-95D7-4FD3CC5AE14A.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_2ABAB677-24AE-47C5-BB63-1B24DDF3BE62.WEBP", name: "temp_image_2ABAB677-24AE-47C5-BB63-1B24DDF3BE62.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_3E189ACB-8CE8-43AF-92EB-75B641AA6E8F.WEBP", name: "temp_image_3E189ACB-8CE8-43AF-92EB-75B641AA6E8F.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_469E0A05-DAE3-47E3-AD06-855B14E560E2.WEBP", name: "temp_image_469E0A05-DAE3-47E3-AD06-855B14E560E2.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_555BE5E4-E542-4C79-9D34-46A203EF4A1B.WEBP", name: "temp_image_555BE5E4-E542-4C79-9D34-46A203EF4A1B.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_7082DED5-D3F7-4222-A812-3989CBC7D47E.WEBP", name: "temp_image_7082DED5-D3F7-4222-A812-3989CBC7D47E.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_7BCF05CE-4961-4C79-BC1F-B16CC7DF1F1B.WEBP", name: "temp_image_7BCF05CE-4961-4C79-BC1F-B16CC7DF1F1B.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_7C20FDF1-3541-467A-B42D-6643C9DAF001.WEBP", name: "temp_image_7C20FDF1-3541-467A-B42D-6643C9DAF001.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_824C1DF4-C1CE-4482-9BEF-30B828B05858.WEBP", name: "temp_image_824C1DF4-C1CE-4482-9BEF-30B828B05858.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_92734378-11EB-41D4-A95E-229CD4A1E97D.WEBP", name: "temp_image_92734378-11EB-41D4-A95E-229CD4A1E97D.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_9717A5C9-3449-4F86-8662-79F79549C5D7.WEBP", name: "temp_image_9717A5C9-3449-4F86-8662-79F79549C5D7.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_A2E6526C-949F-4B5D-A94B-35099FBA440D.WEBP", name: "temp_image_A2E6526C-949F-4B5D-A94B-35099FBA440D.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_A5659C8A-405C-444A-8745-A44E887DBEA4.WEBP", name: "temp_image_A5659C8A-405C-444A-8745-A44E887DBEA4.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_BBA86027-30B1-4013-B491-D4A13BFDA270.WEBP", name: "temp_image_BBA86027-30B1-4013-B491-D4A13BFDA270.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_BF1DF946-3FDC-4526-A502-3329A5EC17B8.WEBP", name: "temp_image_BF1DF946-3FDC-4526-A502-3329A5EC17B8.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_C0E7F8FD-2170-4A05-8E5B-0A2E03D186AA.WEBP", name: "temp_image_C0E7F8FD-2170-4A05-8E5B-0A2E03D186AA.WEBP" },
+      { type: "image", src: "./zen%20media%20copy/temp_image_C67085C1-E1F8-4D25-AC4D-21FE154401B1.WEBP", name: "temp_image_C67085C1-E1F8-4D25-AC4D-21FE154401B1.WEBP" },
+    ];
+
+    const panelConfigs = [
+      {
+        id: "p1",
+        title: "A",
+        windowName: "screentime",
+        x: 4,
+        y: 4,
+        width: 41,
+        height: 38,
+        zIndex: 2,
+        direction: "horizontal",
+        baseSpeedX: 0.55,
+        baseSpeedY: 0,
+        contentType: "media-strip-screentime",
+        autoMotion: true,
+      },
+      {
+        id: "p2",
+        title: "B",
+        windowName: "scrolldiction",
+        x: 33,
+        y: 10,
+        width: 50,
+        height: 30,
+        zIndex: 4,
+        direction: "vertical",
+        baseSpeedX: 0,
+        baseSpeedY: 0.4,
+        contentType: "manifesto",
+      },
+      {
+        id: "p3",
+        title: "C",
+        windowName: "AI Fusion",
+        x: 18,
+        y: 42,
+        width: 34,
+        height: 41,
+        zIndex: 3,
+        direction: "vertical",
+        baseSpeedX: 0,
+        baseSpeedY: 0.42,
+        contentType: "article-embed",
+        autoMotion: true,
+      },
+      {
+        id: "p4",
+        title: "D",
+        windowName: "media album",
+        x: 58,
+        y: 26,
+        width: 39,
+        height: 50,
+        zIndex: 5,
+        direction: "horizontal",
+        baseSpeedX: 0.75,
+        baseSpeedY: 0,
+        contentType: "media-strip",
+      },
+      {
+        id: "p5",
+        title: "F",
+        windowName: "web",
+        x: 8,
+        y: 62,
+        width: 34,
+        height: 35,
+        zIndex: 6,
+        direction: "vertical",
+        baseSpeedX: 0,
+        baseSpeedY: 0.42,
+        contentType: "article-embed",
+        articleList: "web",
+        autoMotion: true,
+      },
+    ];
+
+    let topZ = 10;
+
+    function bringToFront(panel) {
+      topZ += 1;
+      panel.style.zIndex = String(topZ);
+    }
+
+    function createPanel(config) {
+      const panel = document.createElement("section");
+      panel.className = `panel panel--${config.direction}`;
+      panel.style.left = `${config.x}%`;
+      panel.style.top = `${config.y}%`;
+      panel.style.width = `${config.width}%`;
+      panel.style.height = `${config.height}%`;
+      panel.style.zIndex = String(config.zIndex);
+      panel.dataset.id = config.id;
+
+      const titlebar = document.createElement("header");
+      titlebar.className = "panel__titlebar";
+
+      const dot = document.createElement("span");
+      dot.className = "panel__traffic panel__traffic--fullscreen";
+      dot.dataset.action = "fullscreen";
+      dot.setAttribute("role", "button");
+      dot.setAttribute("tabindex", "0");
+      titlebar.append(dot);
+
+      const title = document.createElement("span");
+      title.className = "panel__title";
+      title.textContent = config.windowName || `window ${config.title}`;
+      titlebar.append(title);
+      panel.append(titlebar);
+
+      const viewport = document.createElement("div");
+      viewport.className = "panel__viewport";
+      const content = document.createElement("div");
+      content.className = `content content--${config.contentType}`;
+
+      if (config.contentType === "media-list") {
+        windowAMediaFiles.forEach((filename) => {
+          const image = document.createElement("img");
+          image.src = `./screentime/${filename}`;
+          image.alt = `window A image ${filename}`;
+          image.loading = "lazy";
+          content.append(image);
+        });
+      }
+
+      if (config.contentType === "manifesto") {
+        content.innerHTML = `
+          <article class="content--manifesto">
+            <p class="manifesto__ticker"><span>invisible scrollbar - ai content - digital fatigue - scrolling - loading - forgetting -</span></p>
+            <h2 class="manifesto__title">Scrolldiction</h2>
+            <p class="manifesto__keywords">( invisible scrollbar / AI content / digital fatigue / scrolling / loading / forgetting )</p>
+            <p class="manifesto__line">
+              In contemporary digital culture, scrolling has become one of the most habitual and unconscious actions we perform every day.
+              After long hours of work or study, many people reach for their phones not with intention, but with a desire to "switch off"
+              and become passive. Scrolling through TikTok, Instagram Reels, and similar feeds appears to offer mental relief.
+            </p>
+            <p class="manifesto__line">However, this project begins with a contradiction:</p>
+            <p class="manifesto__break">scrolling is not rest.</p>
+            <p class="manifesto__line">
+              Instead of reducing cognitive activity, scrolling exposes users to continuous streams of information:
+              images, videos, texts, and sounds that demand constant micro-attention. Even in a state of passivity,
+              the brain remains active, processing rapid and fragmented content.
+            </p>
+            <p class="manifesto__highlight">
+              What feels like rest is, in fact, a state of continuous mental stimulation.
+            </p>
+            <p class="manifesto__line">
+              Today, we are surrounded by endless content. This becomes even more intense with AI-generated media that floods social platforms:
+            </p>
+            <p class="manifesto__line">AI videos<br>automated content<br>endless recommendations</p>
+            <p class="manifesto__line">
+              There is always something new to watch, and it never stops.
+            </p>
+            <p class="manifesto__line">
+              At the same time, we are constantly interrupted by:
+            </p>
+            <p class="manifesto__line">WhatsApp messages<br>emails<br>phone calls<br>notifications from different apps</p>
+            <p class="manifesto__line">
+              Even when we try to relax, more information keeps arriving. We feel exhausted, even when we have done nothing physical.
+            </p>
+            <p class="manifesto__break">My Project Approach</p>
+            <p class="manifesto__line">
+              I will create an experimental website based on scrolling. The website will include:
+            </p>
+            <p class="manifesto__line">
+              Endless scrolling space<br>
+              Content that appears and disappears<br>
+              AI content collected from real feeds<br>
+              Notifications and phone calls that interrupt the user<br>
+              Time and distance tracking while scrolling
+            </p>
+            <p class="manifesto__line">
+              The scrollbar becomes a symbol of endless consumption, where there is no clear end or goal.
+              The goal of this project is to reveal how passive scrolling can become overwhelming and exhausting.
+            </p>
+            <p class="manifesto__line">
+              By turning this everyday habit into an interactive experience, I want users to realize:
+            </p>
+            <p class="manifesto__line">
+              how much time they spend scrolling<br>
+              how often they are interrupted<br>
+              how difficult it is to truly "switch off"<br>
+              how many tabs we have to close to turn off our brains
+            </p>
+          </article>
+        `;
+      }
+
+      if (config.contentType === "manifesto") {
+        const manifestoRoot = content.querySelector(".content--manifesto");
+        if (manifestoRoot) {
+          const updateManifestoScale = () => {
+            const rect = panel.getBoundingClientRect();
+            const scaleFromWidth = rect.width / 560;
+            const scaleFromHeight = rect.height / 420;
+            const nextScale = Math.max(0.7, Math.min(1.35, Math.min(scaleFromWidth, scaleFromHeight)));
+            manifestoRoot.style.setProperty("--manifesto-scale", String(nextScale));
+          };
+
+          updateManifestoScale();
+          const observer = new ResizeObserver(updateManifestoScale);
+          observer.observe(panel);
+        }
+      }
+
+      if (config.contentType === "article-embed") {
+        setupArticleSwiper(content, getArticleListForPanel(config));
+      }
+
+      if (config.contentType === "article-embed-netart") {
+        setupArticleSwiper(content, netArtArticles);
+      }
+
+      if (config.contentType === "media-strip") {
+        zenMediaAssets.forEach((asset) => {
+          if (asset.type === "video") {
+            const video = document.createElement("video");
+            video.src = asset.src;
+            video.controls = true;
+            video.preload = "metadata";
+            video.muted = true;
+            video.playsInline = true;
+            video.setAttribute("aria-label", `media album video ${asset.name}`);
+            content.append(video);
+            return;
+          }
+
+          const image = document.createElement("img");
+          image.src = asset.src;
+          image.alt = `media album image ${asset.name}`;
+          image.loading = "lazy";
+          content.append(image);
+        });
+      }
+
+      if (config.contentType === "media-strip-screentime") {
+        windowAMediaFiles.forEach((filename) => {
+          const image = document.createElement("img");
+          image.src = `./screentime/${filename}`;
+          image.alt = `screentime image ${filename}`;
+          image.loading = "lazy";
+          content.append(image);
+        });
+      }
+
+      viewport.append(content);
+      panel.append(viewport);
+
+      const resizeDirections = ["n", "s", "w", "e", "nw", "ne", "sw", "se"];
+      const resizeHandles = resizeDirections.map((direction) => {
+        const handle = document.createElement("div");
+        handle.className = `panel__resize panel__resize--${direction}`;
+        handle.dataset.resize = direction;
+        panel.append(handle);
+        return handle;
+      });
+
+      wireDrag(panel, titlebar);
+      wireResize(panel, resizeHandles);
+      wireTrafficControls(panel, titlebar);
+      panel.addEventListener("pointerdown", () => bringToFront(panel));
+
+      return { panel, viewport };
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function pickDrift(baseSpeed) {
+      const noise = (Math.random() - 0.5) * 0.36;
+      return baseSpeed + noise;
+    }
+
+    function randomBetween(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function getArticleListForPanel(config) {
+      if (config.articleList === "web") return webPanelArticles;
+      if (config.articleList === "netart") return netArtArticles;
+      return aiFusionArticles;
+    }
+
+    function setupArticleSwiper(content, articleList) {
+      if (!content) return;
+      if (!Array.isArray(articleList) || articleList.length === 0) return;
+
+      let articleIndex = 0;
+      let startX = 0;
+      let swiping = false;
+      const track = document.createElement("div");
+      track.className = "article-carousel-track";
+
+      articleList.forEach((article) => {
+        const slide = document.createElement("div");
+        slide.className = "article-slide";
+        const frame = document.createElement("iframe");
+        frame.loading = "lazy";
+        frame.referrerPolicy = "no-referrer-when-downgrade";
+        frame.src = article.url;
+        frame.title = article.title;
+        slide.append(frame);
+        track.append(slide);
+      });
+
+      const counter = document.createElement("div");
+      counter.className = "article-counter";
+      const leftEdge = document.createElement("div");
+      leftEdge.className = "article-swipe-edge article-swipe-edge--left";
+      const rightEdge = document.createElement("div");
+      rightEdge.className = "article-swipe-edge article-swipe-edge--right";
+
+      function renderArticle(index) {
+        const safeIndex = (index + articleList.length) % articleList.length;
+        articleIndex = safeIndex;
+        track.style.transform = `translateX(-${safeIndex * 100}%)`;
+        counter.textContent = `${safeIndex + 1}/${articleList.length}`;
+      }
+
+      function goPrev() {
+        renderArticle(articleIndex - 1);
+      }
+
+      function goNext() {
+        renderArticle(articleIndex + 1);
+      }
+
+      function onEdgePointerDown(event) {
+        swiping = true;
+        startX = event.clientX;
+        const edge = event.currentTarget;
+        edge.setPointerCapture(event.pointerId);
+        event.stopPropagation();
+      }
+
+      function onEdgePointerUp(event) {
+        if (!swiping) return;
+        const deltaX = event.clientX - startX;
+        swiping = false;
+        if (Math.abs(deltaX) < 22) return;
+        if (deltaX < 0) goNext();
+        if (deltaX > 0) goPrev();
+        event.stopPropagation();
+      }
+
+      function onEdgePointerCancel(event) {
+        swiping = false;
+        event.stopPropagation();
+      }
+
+      leftEdge.addEventListener("pointerdown", onEdgePointerDown);
+      leftEdge.addEventListener("pointerup", onEdgePointerUp);
+      leftEdge.addEventListener("pointercancel", onEdgePointerCancel);
+
+      rightEdge.addEventListener("pointerdown", onEdgePointerDown);
+      rightEdge.addEventListener("pointerup", onEdgePointerUp);
+      rightEdge.addEventListener("pointercancel", onEdgePointerCancel);
+
+      content.append(track, counter, leftEdge, rightEdge);
+      renderArticle(0);
+    }
+
+    function storePanelRect(panel, keyPrefix) {
+      panel.dataset[`${keyPrefix}Left`] = panel.style.left;
+      panel.dataset[`${keyPrefix}Top`] = panel.style.top;
+      panel.dataset[`${keyPrefix}Width`] = panel.style.width;
+      panel.dataset[`${keyPrefix}Height`] = panel.style.height;
+    }
+
+    function restorePanelRect(panel, keyPrefix) {
+      panel.style.left = panel.dataset[`${keyPrefix}Left`] || panel.style.left;
+      panel.style.top = panel.dataset[`${keyPrefix}Top`] || panel.style.top;
+      panel.style.width = panel.dataset[`${keyPrefix}Width`] || panel.style.width;
+      panel.style.height = panel.dataset[`${keyPrefix}Height`] || panel.style.height;
+    }
+
+    function toggleFullscreen(panel) {
+      if (panel.classList.contains("panel--minimized")) {
+        panel.classList.remove("panel--minimized");
+        restorePanelRect(panel, "min");
+      }
+
+      if (panel.classList.contains("panel--fullscreen")) {
+        panel.classList.remove("panel--fullscreen");
+        restorePanelRect(panel, "full");
+        return;
+      }
+
+      storePanelRect(panel, "full");
+      panel.classList.add("panel--fullscreen");
+      bringToFront(panel);
+    }
+
+    function toggleMinimize(panel) {
+      const root = document.querySelector("#artwork");
+      if (!root) return;
+
+      if (panel.classList.contains("panel--fullscreen")) {
+        panel.classList.remove("panel--fullscreen");
+        restorePanelRect(panel, "full");
+      }
+
+      if (panel.classList.contains("panel--minimized")) {
+        panel.classList.remove("panel--minimized");
+        restorePanelRect(panel, "min");
+        return;
+      }
+
+      storePanelRect(panel, "min");
+      const minimizedWidth = Math.max(180, Math.min(300, root.clientWidth * 0.35));
+      const minimizedHeight = 44;
+      const rightPadding = 12;
+      const bottomPadding = 12;
+      const left = Math.max(0, root.clientWidth - minimizedWidth - rightPadding);
+      const top = Math.max(0, root.clientHeight - minimizedHeight - bottomPadding);
+      panel.style.left = `${left}px`;
+      panel.style.top = `${top}px`;
+      panel.style.width = `${minimizedWidth}px`;
+      panel.style.height = `${minimizedHeight}px`;
+      panel.classList.add("panel--minimized");
+      bringToFront(panel);
+    }
+
+    function wireTrafficControls(panel, titlebar) {
+      const controls = titlebar.querySelectorAll(".panel__traffic");
+      controls.forEach((control) => {
+        control.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        });
+
+        control.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const action = control.dataset.action;
+          if (action === "fullscreen") toggleFullscreen(panel);
+        });
+      });
+    }
+
+    function wireDrag(panel, handle) {
+      handle.addEventListener("pointerdown", (event) => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        event.preventDefault();
+        bringToFront(panel);
+        handle.setPointerCapture(event.pointerId);
+        const rect = panel.getBoundingClientRect();
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const offsetX = startX - rect.left;
+        const offsetY = startY - rect.top;
+
+        function onMove(moveEvent) {
+          const x = moveEvent.clientX - offsetX;
+          const y = moveEvent.clientY - offsetY;
+          panel.style.left = `${x}px`;
+          panel.style.top = `${y}px`;
+          panel.style.width = `${rect.width}px`;
+          panel.style.height = `${rect.height}px`;
+        }
+
+        function onUp() {
+          handle.removeEventListener("pointermove", onMove);
+          handle.removeEventListener("pointerup", onUp);
+          handle.removeEventListener("pointercancel", onUp);
+        }
+
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", onUp);
+        handle.addEventListener("pointercancel", onUp);
+      });
+    }
+
+    function wireResize(panel, handles) {
+      handles.forEach((handle) => {
+        handle.addEventListener("pointerdown", (event) => {
+          if (event.pointerType === "mouse" && event.button !== 0) return;
+          event.preventDefault();
+          event.stopPropagation();
+          bringToFront(panel);
+          handle.setPointerCapture(event.pointerId);
+
+          const direction = handle.dataset.resize || "se";
+          const rect = panel.getBoundingClientRect();
+          const startX = event.clientX;
+          const startY = event.clientY;
+          const startLeft = rect.left;
+          const startTop = rect.top;
+          const startWidth = rect.width;
+          const startHeight = rect.height;
+          const minWidth = 220;
+          const minHeight = 170;
+
+          function onMove(moveEvent) {
+            const dx = moveEvent.clientX - startX;
+            const dy = moveEvent.clientY - startY;
+            let nextLeft = startLeft;
+            let nextTop = startTop;
+            let nextWidth = startWidth;
+            let nextHeight = startHeight;
+
+            if (direction.includes("e")) {
+              nextWidth = Math.max(minWidth, startWidth + dx);
+            }
+            if (direction.includes("s")) {
+              nextHeight = Math.max(minHeight, startHeight + dy);
+            }
+            if (direction.includes("w")) {
+              const candidateWidth = Math.max(minWidth, startWidth - dx);
+              const appliedDx = startWidth - candidateWidth;
+              nextWidth = candidateWidth;
+              nextLeft = startLeft + appliedDx;
+            }
+            if (direction.includes("n")) {
+              const candidateHeight = Math.max(minHeight, startHeight - dy);
+              const appliedDy = startHeight - candidateHeight;
+              nextHeight = candidateHeight;
+              nextTop = startTop + appliedDy;
+            }
+
+            panel.style.left = `${nextLeft}px`;
+            panel.style.top = `${nextTop}px`;
+            panel.style.width = `${nextWidth}px`;
+            panel.style.height = `${nextHeight}px`;
+          }
+
+          function onUp() {
+            handle.removeEventListener("pointermove", onMove);
+            handle.removeEventListener("pointerup", onUp);
+            handle.removeEventListener("pointercancel", onUp);
+          }
+
+          handle.addEventListener("pointermove", onMove);
+          handle.addEventListener("pointerup", onUp);
+          handle.addEventListener("pointercancel", onUp);
+        });
+      });
+    }
+
+    function setupMotion(viewport, config) {
+      let velocityX = config.baseSpeedX;
+      let velocityY = config.baseSpeedY;
+      let nextDriftAt = performance.now() + randomBetween(500, 1600);
+      let nextJumpAt = performance.now() + randomBetween(1700, 4200);
+
+      function canScrollX() {
+        return viewport.scrollWidth > viewport.clientWidth;
+      }
+
+      function canScrollY() {
+        return viewport.scrollHeight > viewport.clientHeight;
+      }
+
+      function animate(now) {
+        if (now >= nextDriftAt) {
+          velocityX = pickDrift(config.baseSpeedX);
+          velocityY = pickDrift(config.baseSpeedY);
+          nextDriftAt = now + randomBetween(450, 1400);
+        }
+
+        if (now >= nextJumpAt) {
+          const jumpX = (Math.random() - 0.5) * 120;
+          const jumpY = (Math.random() - 0.5) * 120;
+          viewport.scrollLeft += jumpX;
+          viewport.scrollTop += jumpY;
+          nextJumpAt = now + randomBetween(1500, 4600);
+        }
+
+        if (canScrollX() && config.direction === "horizontal") {
+          viewport.scrollLeft += velocityX;
+          const maxX = viewport.scrollWidth - viewport.clientWidth;
+          if (viewport.scrollLeft <= 0 || viewport.scrollLeft >= maxX) {
+            velocityX *= -1;
+          }
+          viewport.scrollLeft = clamp(viewport.scrollLeft, 0, maxX);
+        }
+
+        if (canScrollY() && config.direction === "vertical") {
+          viewport.scrollTop += velocityY;
+          const maxY = viewport.scrollHeight - viewport.clientHeight;
+          if (viewport.scrollTop <= 0 || viewport.scrollTop >= maxY) {
+            velocityY *= -1;
+          }
+          viewport.scrollTop = clamp(viewport.scrollTop, 0, maxY);
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    function init() {
+      const root = document.querySelector("#artwork");
+      if (!root) return;
+
+      panelConfigs.forEach((config) => {
+        const { panel, viewport } = createPanel(config);
+        root.append(panel);
+        bringToFront(panel);
+        if (config.autoMotion !== false) {
+          setupMotion(viewport, config);
+        }
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
